@@ -215,12 +215,20 @@ If release name contains chart name it will be used as a full name.
   {{- end }}
 {{- end }}
 
-{{/*  Git ssh key volume */}}
+{{/*  Git ssh key and known_hosts volumes */}}
 {{- define "git_sync_ssh_key_volume" }}
 - name: git-sync-ssh-key
   secret:
     secretName: {{ template "git_sync_ssh_key" . }}
     defaultMode: 288
+{{- if and .Values.dags.gitSync.enabled .Values.dags.gitSync.knownHosts }}
+- name: git-sync-known-hosts
+  configMap:
+    name: {{ template "airflow_config" . }}
+    items:
+      - key: known_hosts
+        path: known_hosts
+{{- end }}
 {{- end }}
 
 {{/*  Git sync container */}}
@@ -233,9 +241,9 @@ If release name contains chart name it will be used as a full name.
   env:
     {{- if or .Values.dags.gitSync.sshKeySecret .Values.dags.gitSync.sshKey }}
     - name: GIT_SSH_KEY_FILE
-      value: "/etc/git-secret/ssh"
+      value: "/etc/git-secret/ssh/gitSshKey"
     - name: GITSYNC_SSH_KEY_FILE
-      value: "/etc/git-secret/ssh"
+      value: "/etc/git-secret/ssh/gitSshKey"
     - name: GIT_SYNC_SSH
       value: "true"
     - name: GITSYNC_SSH
@@ -246,9 +254,9 @@ If release name contains chart name it will be used as a full name.
     - name: GITSYNC_SSH_KNOWN_HOSTS
       value: "true"
     - name: GIT_SSH_KNOWN_HOSTS_FILE
-      value: "/etc/git-secret/known_hosts"
+      value: "/etc/git-secret/known-hosts/known_hosts"
     - name: GITSYNC_SSH_KNOWN_HOSTS_FILE
-      value: "/etc/git-secret/known_hosts"
+      value: "/etc/git-secret/known-hosts/known_hosts"
     {{- else }}
     - name: GIT_KNOWN_HOSTS
       value: "false"
@@ -340,12 +348,10 @@ If release name contains chart name it will be used as a full name.
   - name: git-sync-ssh-key
     mountPath: /etc/git-secret/ssh
     readOnly: true
-    subPath: gitSshKey
   {{- if .Values.dags.gitSync.knownHosts }}
-  - name: config
-    mountPath: /etc/git-secret/known_hosts
+  - name: git-sync-known-hosts
+    mountPath: /etc/git-secret/known-hosts
     readOnly: true
-    subPath: known_hosts
   {{- end }}
   {{- end }}
   {{- if .Values.dags.gitSync.extraVolumeMounts }}
