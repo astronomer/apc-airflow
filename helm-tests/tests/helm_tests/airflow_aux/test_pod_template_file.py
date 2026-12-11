@@ -195,10 +195,10 @@ class TestPodTemplateFile:
             chart_dir=self.temp_chart_dir,
         )
 
-        assert {"name": "GIT_SSH_KEY_FILE", "value": "/etc/git-secret/ssh"} in jmespath.search(
+        assert {"name": "GIT_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in jmespath.search(
             "spec.initContainers[0].env", docs[0]
         )
-        assert {"name": "GITSYNC_SSH_KEY_FILE", "value": "/etc/git-secret/ssh"} in jmespath.search(
+        assert {"name": "GITSYNC_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in jmespath.search(
             "spec.initContainers[0].env", docs[0]
         )
         assert {"name": "GIT_SYNC_SSH", "value": "true"} in jmespath.search(
@@ -216,7 +216,6 @@ class TestPodTemplateFile:
         assert {
             "name": "git-sync-ssh-key",
             "mountPath": "/etc/git-secret/ssh",
-            "subPath": "gitSshKey",
             "readOnly": True,
         } in jmespath.search("spec.initContainers[0].volumeMounts", docs[0])
         assert {
@@ -245,14 +244,17 @@ class TestPodTemplateFile:
         )
         assert {
             "name": "GIT_SSH_KNOWN_HOSTS_FILE",
-            "value": "/etc/git-secret/known_hosts",
+            "value": "/etc/git-secret/known-hosts/known_hosts",
         } in jmespath.search("spec.initContainers[0].env", docs[0])
         assert {
-            "name": "config",
-            "mountPath": "/etc/git-secret/known_hosts",
-            "subPath": "known_hosts",
+            "name": "git-sync-known-hosts",
+            "mountPath": "/etc/git-secret/known-hosts",
             "readOnly": True,
         } in jmespath.search("spec.initContainers[0].volumeMounts", docs[0])
+        assert {
+            "name": "git-sync-known-hosts",
+            "configMap": {"name": "release-name-config", "items": [{"key": "known_hosts", "path": "known_hosts"}]},
+        } in jmespath.search("spec.volumes", docs[0])
 
     @pytest.mark.parametrize(
         ("tag", "expected_prefix"),

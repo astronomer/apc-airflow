@@ -195,10 +195,10 @@ class TestGitSyncSchedulerTest:
             show_only=["templates/scheduler/scheduler-deployment.yaml"],
         )
 
-        assert {"name": "GIT_SSH_KEY_FILE", "value": "/etc/git-secret/ssh"} in jmespath.search(
+        assert {"name": "GIT_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in jmespath.search(
             "spec.template.spec.containers[1].env", docs[0]
         )
-        assert {"name": "GITSYNC_SSH_KEY_FILE", "value": "/etc/git-secret/ssh"} in jmespath.search(
+        assert {"name": "GITSYNC_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in jmespath.search(
             "spec.template.spec.containers[1].env", docs[0]
         )
         assert {"name": "GIT_SYNC_SSH", "value": "true"} in jmespath.search(
@@ -218,6 +218,39 @@ class TestGitSyncSchedulerTest:
             "secret": {"secretName": "ssh-secret", "defaultMode": 288},
         } in jmespath.search("spec.template.spec.volumes", docs[0])
 
+    def test_ssh_key_and_known_hosts_are_mounted_without_subpath(self):
+        """A subPath mount never receives Secret/ConfigMap updates, so both must be directory mounts."""
+        docs = render_chart(
+            values={
+                "airflowVersion": "2.10.5",
+                "dags": {
+                    "gitSync": {
+                        "enabled": True,
+                        "sshKeySecret": "ssh-secret",
+                        "knownHosts": "github.com ssh-rsa AAAABdummy",
+                    }
+                },
+            },
+            show_only=["templates/scheduler/scheduler-deployment.yaml"],
+        )
+
+        env = jmespath.search("spec.template.spec.containers[1].env", docs[0])
+        assert {"name": "GIT_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in env
+        assert {"name": "GITSYNC_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in env
+        assert {"name": "GIT_SSH_KNOWN_HOSTS_FILE", "value": "/etc/git-secret/known-hosts/known_hosts"} in env
+        assert {"name": "GITSYNC_SSH_KNOWN_HOSTS_FILE", "value": "/etc/git-secret/known-hosts/known_hosts"} in env
+
+        mounts = jmespath.search("spec.template.spec.containers[1].volumeMounts", docs[0])
+        assert {"name": "git-sync-ssh-key", "mountPath": "/etc/git-secret/ssh", "readOnly": True} in mounts
+        assert {"name": "git-sync-known-hosts", "mountPath": "/etc/git-secret/known-hosts", "readOnly": True} in mounts
+        assert not [m for m in mounts if "subPath" in m and m["name"] in ("git-sync-ssh-key", "git-sync-known-hosts")]
+
+        # Only the known_hosts key reaches the git-sync container, not the rest of the Airflow config.
+        assert {
+            "name": "git-sync-known-hosts",
+            "configMap": {"name": "release-name-config", "items": [{"key": "known_hosts", "path": "known_hosts"}]},
+        } in jmespath.search("spec.template.spec.volumes", docs[0])
+
     def test_validate_if_ssh_params_are_added_with_git_ssh_key(self):
         docs = render_chart(
             values={
@@ -232,10 +265,10 @@ class TestGitSyncSchedulerTest:
             show_only=["templates/scheduler/scheduler-deployment.yaml"],
         )
 
-        assert {"name": "GIT_SSH_KEY_FILE", "value": "/etc/git-secret/ssh"} in jmespath.search(
+        assert {"name": "GIT_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in jmespath.search(
             "spec.template.spec.containers[1].env", docs[0]
         )
-        assert {"name": "GITSYNC_SSH_KEY_FILE", "value": "/etc/git-secret/ssh"} in jmespath.search(
+        assert {"name": "GITSYNC_SSH_KEY_FILE", "value": "/etc/git-secret/ssh/gitSshKey"} in jmespath.search(
             "spec.template.spec.containers[1].env", docs[0]
         )
         assert {"name": "GIT_SYNC_SSH", "value": "true"} in jmespath.search(
